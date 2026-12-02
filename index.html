@@ -168,7 +168,8 @@ details.settings[open]>*+*{margin-top:12px}
 .rec>summary::-webkit-details-marker{display:none}
 .rec>summary::after,.rec[open]>summary::after{content:none}
 .rec .rc{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.rec .chev{font-size:.78rem;color:var(--muted);font-weight:600}.rec .chev::after{content:'Plates ▾'}.rec[open] .chev::after{content:'Hide ▴'}
+.rec .rt::after{content:' · Plates ▾';font-family:var(--sans,inherit)}.rec[open] .rt::after{content:' · Hide ▴'}
+.rec .dl{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;font-size:.82rem;font-weight:700;white-space:nowrap}
 .rec .rn{font-weight:700;overflow-wrap:anywhere}
 .rec .rt{font-size:.78rem;color:var(--muted);font-family:var(--mono)}
 .rec .rv{font-family:var(--mono);font-weight:700;font-size:1.1rem;text-align:right;font-variant-numeric:tabular-nums}
@@ -1646,7 +1647,7 @@ function nextPlate(){
 }
 function pickNext(f){
   if(!f)return;
-  followPhoto();pendingNext={count:SLOT[0].count,thumb:thumb(view,112),typed:SLOT[0].typed};
+  followPhoto();pendingNext={count:SLOT[0].count,thumb:thumb(view,200),typed:SLOT[0].typed};
   loadPhoto(f);
 }
 function onNewPhoto(){
@@ -1788,16 +1789,12 @@ function renderHistory(){
   const days=[];recs.forEach(r=>{const k=dayKey(r.time);let g=days.find(x=>x.k===k);if(!g){g={k,t:r.time,recs:[]};days.push(g)}g.recs.push(r)});
   days.forEach(g=>{
     const box=document.createElement('div');box.className='card day';
-    box.innerHTML='<div class="dayhead"><h2></h2><div class="row"><button type="button" class="primary">Copy report</button><button type="button">Copy for Excel</button></div></div>';
+    box.innerHTML='<div class="dayhead"><h2></h2></div>';
     box.querySelector('h2').textContent=dayName(g.t)+' · '+g.recs.length+' sample'+(g.recs.length>1?'s':'');
-    const allP=()=>g.recs.flatMap(recPlates),an=g.recs.find(r=>r.analyst)?.analyst||'';
-    const bs=box.querySelectorAll('.dayhead button');
-    bs[0].addEventListener('click',()=>copy(reportText(allP(),g.t,an,g.recs[0].method)));
-    bs[1].addEventListener('click',()=>copy(excelText(allP(),g.t,an,g.recs[0].method)));
     g.recs.forEach(r=>{
       const ps=recPlates(r),res=isoResult(ps,r.method||'two'),firstOnly=(r.method||'two')==='two'&&res.kind==='ok'&&!res.two&&ps.length===1,L=labelOf(res,firstOnly,true);
       const d=document.createElement('details');d.className='rec'+(res.reject?' rejected':'');
-      d.innerHTML='<summary><span class="rn"></span><span class="rv"></span><span class="rt"></span><span class="rc"><span class="chip"></span><span class="chev"></span></span></summary><div class="body"><ul class="plates"></ul><div class="formula"></div><div class="formula"></div><button type="button" class="del">Delete sample</button></div>';
+      d.innerHTML='<summary><span class="rn"></span><span class="rv"></span><span class="rt"></span><span class="rc"><span class="chip"></span><button type="button" class="dl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download report</button></span></summary><div class="body"><ul class="plates"></ul><div class="formula"></div><div class="formula"></div><button type="button" class="del">Delete sample</button></div>';
       d.querySelector('.rn').textContent=r.sample;
       d.querySelector('.rv').innerHTML=resHTML(res)+' <small>CFU/mL</small>';
       d.querySelector('.rt').textContent=new Date(r.time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+' · '+ps.length+' plate'+(ps.length>1?'s':'')+(r.analyst?' · '+r.analyst:'');
@@ -1809,6 +1806,7 @@ function renderHistory(){
         if(p.thumb)li.querySelector('img').src=p.thumb;else li.querySelector('img').style.visibility='hidden';
         li.querySelector('.pc').textContent=p.count+' colonies';
         li.querySelector('.meta span').innerHTML=(p.d?'10<sup>−'+p.d+'</sup>':'Undiluted')+' · '+p.v+' mL · '+sciHTML(p.cfu)+' CFU/mL';ul.appendChild(li)});
+      d.querySelector('.dl').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();downloadReport(r,e.currentTarget)});
       let armed=0;const del=d.querySelector('.del');
       del.addEventListener('click',()=>{if(Date.now()-armed>4000){armed=Date.now();del.textContent='Tap again to delete';del.classList.add('primary');
           setTimeout(()=>{del.textContent='Delete sample';del.classList.remove('primary')},4000);return}
@@ -1816,18 +1814,85 @@ function renderHistory(){
       box.appendChild(d)});
     list.appendChild(box)});
 }
+/* ---------- one sample's report as a formatted Excel file ---------- */
+function loadExcelLib(){
+  if(window.ExcelJS)return Promise.resolve(window.ExcelJS);
+  const tryLoad=src=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>window.ExcelJS?ok(window.ExcelJS):no();sc.onerror=no;document.head.appendChild(sc)});
+  return tryLoad('exceljs.min.js').catch(()=>tryLoad('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'));
+}
+function plainSup(t){return String(t).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g,x=>'^'+x.split('').map(c=>'0123456789-'['⁰¹²³⁴⁵⁶⁷⁸⁹⁻'.indexOf(c)]).join(''))}
+function sciPlain(x){if(!isFinite(x))return'-';if(x<1000)return String(+x.toFixed(1));const[m,e]=sciParts(x);return m+' × 10'+supTxt(String(e))}
+async function downloadReport(r,btn){
+  const old=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.textContent='Preparing…'}
+  try{
+    const ExcelJS=await loadExcelLib();
+    const ps=recPlates(r),method=r.method||'two',res=isoResult(ps,method);
+    const firstOnly=method==='two'&&res.kind==='ok'&&!res.two&&ps.length===1,L=labelOf(res,firstOnly,true);
+    const wb=new ExcelJS.Workbook();wb.creator='Colony Counter';wb.created=new Date();
+    const ws=wb.addWorksheet('Report',{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.5,right:.5,top:.6,bottom:.6,header:.3,footer:.3}},views:[{showGridLines:false}]});
+    ws.columns=[{width:24},{width:14},{width:14},{width:13},{width:20},{width:24}];
+    const BROWN='FF7A4527',CREAM='FFF6EDE3',LINE='FFD9C7B5',INK='FF2B1D14',MUTED='FF7D6A5C';
+    const border={top:{style:'thin',color:{argb:LINE}},left:{style:'thin',color:{argb:LINE}},bottom:{style:'thin',color:{argb:LINE}},right:{style:'thin',color:{argb:LINE}}};
+    const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+    let row=1;
+    const merged=(txt,opt)=>{ws.mergeCells(row,1,row,6);const c=ws.getCell(row,1);c.value=txt;Object.assign(c,opt||{});return c};
+    let c=merged('Colony Count Report',{font:{size:18,bold:true,color:{argb:'FFFFFFFF'}},fill:fill(BROWN),alignment:{vertical:'middle',indent:1}});ws.getRow(row).height=34;row++;
+    c=merged('Colony Counter · plate count by photo · '+(method==='two'?'ISO 7218 weighted mean':'one dilution'),{font:{italic:true,color:{argb:BROWN}},fill:fill(CREAM),alignment:{indent:1}});ws.getRow(row).height=20;row+=2;
+    const info=(k,v)=>{const a=ws.getCell(row,1);a.value=k;a.font={bold:true,color:{argb:MUTED}};ws.mergeCells(row,2,row,6);const b=ws.getCell(row,2);b.value=v;b.font={color:{argb:INK}};
+      [a,b].forEach(x=>x.border={bottom:{style:'hair',color:{argb:LINE}}});row++};
+    const section=t=>{row++;merged(t,{font:{bold:true,size:12,color:{argb:BROWN}},border:{bottom:{style:'medium',color:{argb:BROWN}}}});ws.getRow(row).height=20;row++};
+    section('SAMPLE');
+    info('Sample ID',r.sample);
+    info('Saved',new Date(r.time).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
+    info('Analyst',r.analyst||'-');
+    info('Method',method==='two'?'Two successive dilutions (ISO 7218 weighted mean)':'One dilution');
+    info('Countable range',RULES.min+'–'+RULES.max+' colonies per plate');
+    if(method==='two')info('Dilution check','Second plate must have '+RULES.rmin+'–'+RULES.rmax+'% of the first plate\'s colonies');
+    section('RESULT');
+    {const a=ws.getCell(row,1);a.value='CFU/mL';a.font={bold:true,color:{argb:MUTED}};a.alignment={vertical:'middle'};
+     ws.mergeCells(row,2,row,4);const b=ws.getCell(row,2);b.value=PREFIX[res.kind]+sciPlain(res.cfu);b.font={size:22,bold:true,color:{argb:res.reject?'FF9C0006':INK},strike:!!res.reject};b.alignment={vertical:'middle'};
+     const e=ws.getCell(row,5);e.value='Value';e.font={color:{argb:MUTED}};e.alignment={horizontal:'right',vertical:'middle'};
+     const f=ws.getCell(row,6);f.value=res.cfu;f.numFmt='0.00E+00';f.font={bold:true};f.alignment={vertical:'middle'};ws.getRow(row).height=34;row++}
+    {const col={ok:['FFC6EFCE','FF006100'],few:['FFFFEB9C','FF9C5700'],many:['FFFFC7CE','FF9C0006'],bad:['FFFFC7CE','FF9C0006']}[L.c];
+     const a=ws.getCell(row,1);a.value='Status';a.font={bold:true,color:{argb:MUTED}};ws.mergeCells(row,2,row,6);
+     const b=ws.getCell(row,2);b.value=(res.reject?'NOT ACCEPTED — ':'')+L.t;b.font={bold:true,color:{argb:col[1]}};b.fill=fill(col[0]);b.alignment={indent:1,vertical:'middle'};ws.getRow(row).height=22;row++}
+    info('Calculation',plainSup(res.formula));
+    info('Note',res.note);
+    section('PLATES');
+    const hdr=['Plate','Dilution','Volume (mL)','Colonies','CFU/mL (this plate)','Plate status'];
+    hdr.forEach((h,i)=>{const x=ws.getCell(row,i+1);x.value=h;x.font={bold:true,color:{argb:'FFFFFFFF'}};x.fill=fill(BROWN);x.border=border;x.alignment={horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(row).height=22;row++;
+    ps.forEach((p,i)=>{const st=status(p.count);
+      const vals=['Plate '+(i+1),p.d?'10^-'+p.d:'Undiluted',p.v,p.count,p.cfu,statusTxt(st)];
+      vals.forEach((v,j)=>{const x=ws.getCell(row,j+1);x.value=v;x.border=border;x.alignment={horizontal:j===0||j===5?'left':'center',vertical:'middle',indent:j===0||j===5?1:0};if(i%2)x.fill=fill(CREAM)});
+      ws.getCell(row,5).numFmt='0.00E+00';
+      const sc=ws.getCell(row,6);sc.font={color:{argb:st==='ok'?'FF006100':st==='few'?'FF9C5700':'FF9C0006'}};ws.getRow(row).height=20;row++});
+    const pics=ps.filter(p=>p.thumb);
+    if(pics.length){section('PLATE PHOTOS');const top=row;
+      pics.forEach((p,i)=>{const id=wb.addImage({base64:p.thumb,extension:'jpeg'});ws.addImage(id,{tl:{col:i*3,row:top-1+.2},ext:{width:170,height:170}});
+        const cap=ws.getCell(top+9,i*3+1);cap.value=(p.d?'10^-'+p.d:'Undiluted')+' · '+p.count+' colonies';cap.font={italic:true,color:{argb:MUTED}}});
+      for(let k=0;k<9;k++)ws.getRow(top+k).height=17;row=top+11}
+    row++;merged('Made with Colony Counter · colony-counter.osos-labs.workers.dev · '+new Date().toLocaleString('en-GB'),{font:{size:9,color:{argb:MUTED}}});
+    const buf=await wb.xlsx.writeBuffer();
+    const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const day=new Date(r.time),ds=day.getFullYear()+'-'+String(day.getMonth()+1).padStart(2,'0')+'-'+String(day.getDate()).padStart(2,'0');
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(r.sample.replace(/[^\w\-]+/g,'_')||'sample')+'_'+ds+'.xlsx';
+    document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+    toast('Report downloaded');
+  }catch(e){toast(navigator.onLine===false?'Connect to the internet once to download reports.':"Couldn't make the report here.")}
+  finally{if(btn){btn.disabled=false;btn.innerHTML=old}}
+}
 $('#saveBtn').addEventListener('click',()=>{
   if(!S.w){toast('Add a plate photo first.');return}
   const sample=$('#sampleId').value.trim();if(!sample){toast('Type a sample ID so the plates can be grouped.');$('#sampleId').focus();return}
   if(RULES.method==='two'){
-    followPhoto();if(SLOT[ACTIVE].count!=null&&!SLOT[ACTIVE].thumb&&!waitNew)SLOT[ACTIVE].thumb=thumb(view,112);
+    followPhoto();if(SLOT[ACTIVE].count!=null&&!SLOT[ACTIVE].thumb&&!waitNew)SLOT[ACTIVE].thumb=thumb(view,200);
     const ps=slotPlates();if(!ps.length){toast('Add a plate photo first.');return}
     addRecord(sample,ps.map(p=>({d:p.d,v:p.v,count:p.count,thumb:p.thumb||undefined})));
     SLOT.forEach(sl=>{sl.count=null;sl.thumb=null;sl.typed=false});ACTIVE=0;waitNew=true;calc();nextSample();
     toast((ps.length===2?'Both plates':'1 plate')+' saved to History');return;
   }
   const n=count(),d=+dilSel.value,v=+$('#vol').value;
-  addRecord(sample,[{d,v,count:n,thumb:thumb(view,112)}]);nextSample();toast('Saved to History');
+  addRecord(sample,[{d,v,count:n,thumb:thumb(view,200)}]);nextSample();toast('Saved to History');
 });
 /* After saving, move the sample ID on: Sample A → Sample B, Milk-01 → Milk-02 */
 function nextSample(){const el=$('#sampleId'),v=el.value.trim();let n=v;
