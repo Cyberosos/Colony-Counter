@@ -152,6 +152,31 @@ sup{font-size:.62em}
 .chip.few{background:var(--warn-soft);color:var(--warn)}
 .chip.many{background:var(--bad-soft);color:var(--bad)}
 .chip.ex{background:var(--accent-soft);color:var(--accent)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.result.rejected .big{opacity:.45;text-decoration:line-through;text-decoration-thickness:2px}
+.calclink{align-self:flex-start;min-height:32px;padding:0;font-size:.85rem}
+.calcbox{display:flex;flex-direction:column;gap:4px}
+details.settings{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+details.settings>summary{font-weight:700;color:var(--muted);cursor:pointer}
+details.settings[open]>*+*{margin-top:12px}
+.day{display:flex;flex-direction:column;gap:10px}
+.dayhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dayhead h2{margin:0;font-size:1.05rem}
+.dayhead .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}.dayhead button{min-height:40px;padding:6px 12px;font-size:.82rem}
+.rec{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.rec>summary{list-style:none;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:12px 14px;cursor:pointer}
+.rec>summary::-webkit-details-marker{display:none}
+.rec>summary::after,.rec[open]>summary::after{content:none}
+.rec .rc{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rec .chev{font-size:.78rem;color:var(--muted);font-weight:600}.rec .chev::after{content:'Plates ▾'}.rec[open] .chev::after{content:'Hide ▴'}
+.rec .rn{font-weight:700;overflow-wrap:anywhere}
+.rec .rt{font-size:.78rem;color:var(--muted);font-family:var(--mono)}
+.rec .rv{font-family:var(--mono);font-weight:700;font-size:1.1rem;text-align:right;font-variant-numeric:tabular-nums}
+.rec .rv small{font-size:.72rem;color:var(--muted);font-weight:500}
+.rec .rc{grid-column:1/-1}
+.rec.rejected .rv{opacity:.5;text-decoration:line-through}
+.rec .body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.rec .del{align-self:flex-start;min-height:38px;padding:6px 12px;font-size:.8rem}
 .plates{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
 .plate{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface)}
 .plate img{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--stage)}
@@ -193,8 +218,7 @@ textarea.fallback{width:100%;min-height:120px;font-family:var(--mono);font-size:
 
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="tab" role="tab" id="tab-count" aria-selected="true" data-tab="count">Count</button>
-    <button class="tab" role="tab" id="tab-session" aria-selected="false" data-tab="session">Session <span class="badge" id="sessBadge">0</span></button>
-    <button class="tab" role="tab" id="tab-history" aria-selected="false" data-tab="history">History</button>
+    <button class="tab" role="tab" id="tab-history" aria-selected="false" data-tab="history">History <span class="badge" id="sessBadge" hidden>0</span></button>
   </nav>
 
   <!-- COUNT -->
@@ -294,16 +318,33 @@ textarea.fallback{width:100%;min-height:120px;font-family:var(--mono);font-size:
         <input class="file-input" type="file" id="nextFile" accept="image/*">
         <p class="hint" id="slotHint"></p>
       </div>
-      <div class="result" aria-live="polite">
+      <div class="result" id="resultBox" aria-live="polite">
         <div class="big" id="cfuBig">—</div>
-        <div class="formula" id="cfuNote"></div>
-        <div class="formula" id="formula"></div>
         <span class="chip ok" id="statusChip">Countable range</span>
+        <button type="button" class="linkbtn calclink" id="calcToggle" aria-expanded="false">Show calculation</button>
+        <div class="calcbox" id="calcBox" hidden>
+          <div class="formula" id="formula"></div>
+          <div class="formula" id="cfuNote"></div>
+        </div>
       </div>
+      <details class="settings" id="calcSettings">
+        <summary>⚙ Calculation settings</summary>
+        <div class="row">
+          <div class="field"><label for="limMin">Fewest colonies</label><input type="number" id="limMin" inputmode="numeric" min="1" max="100" value="10"></div>
+          <div class="field"><label for="limMax">Most colonies</label><input type="number" id="limMax" inputmode="numeric" min="50" max="1000" value="300"></div>
+        </div>
+        <p class="hint">Plates above the most are left out. At least one plate needs the fewest or more, otherwise the result is an estimate. ISO 7218 uses 10 and 300.</p>
+        <div class="row">
+          <div class="field"><label for="ratMin">Second plate at least (%)</label><input type="number" id="ratMin" inputmode="numeric" min="0" max="50" value="5"></div>
+          <div class="field"><label for="ratMax">Second plate at most (%)</label><input type="number" id="ratMax" inputmode="numeric" min="10" max="100" value="20"></div>
+        </div>
+        <p class="hint" id="methodHint"></p>
+        <p class="hint">With two dilutions, the second plate should have about 10% of the first plate's colonies. Outside these limits the result is marked as not accepted.</p>
+      </details>
     </div>
 
     <div class="card">
-      <div class="step"><span class="num">4</span><h2>Save to session</h2></div>
+      <div class="step"><span class="num">4</span><h2>Save</h2></div>
       <div class="row">
         <div class="field">
           <label for="sampleId">Sample ID</label>
@@ -314,57 +355,18 @@ textarea.fallback{width:100%;min-height:120px;font-family:var(--mono);font-size:
           <input type="text" id="analyst" placeholder="Your name" autocomplete="name">
         </div>
       </div>
-      <button type="button" class="primary" id="saveBtn">Save plate to session</button>
+      <button type="button" class="primary" id="saveBtn">Save to History</button>
       <p class="hint">With two dilutions, both plates from step 3 are saved together under this sample ID.</p>
     </div>
 
   </section>
 
-  <!-- SESSION -->
-  <section id="panel-session" class="panel" hidden style="display:flex;flex-direction:column;gap:14px">
-    <div class="card">
-      <div class="step"><h2>Results by sample</h2></div>
-      <div class="sum" id="summary"></div>
-    </div>
-    <div class="card">
-      <h2>Plates in this session</h2>
-      <ul class="plates" id="plateList"></ul>
-    </div>
-    <div class="card">
-      <div class="step"><h2>Report</h2></div>
-      <pre class="report" id="reportPre"></pre>
-      <div class="row">
-        <button type="button" class="primary" id="copyReport">Copy report</button>
-        <button type="button" id="copyExcel">Copy for Excel</button>
-      </div>
-      <div id="fallbackBox" hidden>
-        <p class="hint">Copy didn't work here. The text is selected below; copy it manually.</p>
-        <textarea class="fallback" id="fallbackText" readonly></textarea>
-      </div>
-      <button type="button" id="finishBtn">Finish session and move to History</button>
-    </div>
-    <div class="card">
-      <details>
-        <summary>Calculation settings</summary>
-      <div class="seg" role="group" aria-label="Calculation method">
-        <button type="button" data-method="two" aria-pressed="true">Two dilutions (ISO 7218)</button>
-        <button type="button" data-method="one" aria-pressed="false">One dilution</button>
-      </div>
-      <p class="hint" id="methodHint"></p>
-      <div class="row">
-        <div class="field"><label for="limMin">Fewest colonies</label><input type="number" id="limMin" inputmode="numeric" min="1" max="100" value="10"></div>
-        <div class="field"><label for="limMax">Most colonies</label><input type="number" id="limMax" inputmode="numeric" min="50" max="1000" value="300"></div>
-      </div>
-      <p class="hint">Plates above the most are left out. At least one plate needs the fewest or more, otherwise the result is an estimate. ISO 7218 uses 10 and 300.</p>
-      </details>
-    </div>
-  </section>
-
   <!-- HISTORY -->
   <section id="panel-history" class="panel" hidden style="display:flex;flex-direction:column;gap:14px">
-    <div class="card">
-      <div class="step"><h2>Past sessions</h2></div>
-      <div id="histList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div id="histList" style="display:flex;flex-direction:column;gap:14px"></div>
+    <div id="fallbackBox" class="card" hidden>
+      <p class="hint">Copy didn't work here. The text is selected below; copy it manually.</p>
+      <textarea class="fallback" id="fallbackText" readonly></textarea>
     </div>
   </section>
 </div>
@@ -1599,13 +1601,23 @@ for(let d=0;d<=8;d++){const o=document.createElement('option');o.value=d;o.textC
 function sciParts(x){let e=Math.floor(Math.log10(x)),m=(x/10**e).toFixed(1);if(m==='10.0'){m='1.0';e++}return[m,e]}
 function sciHTML(x){if(!isFinite(x))return'—';if(x<1000)return(+x.toFixed(1)).toLocaleString('en-US');const[m,e]=sciParts(x);return m+' × 10<sup>'+e+'</sup>'}
 function sciTxt(x){if(!isFinite(x))return'-';if(x<1000)return String(+x.toFixed(1));const[m,e]=sciParts(x);return m+'x10^'+e}
-const RULES=Object.assign({min:10,max:300,method:'two'},store.get('cc_rules',{}));
+const RULES=Object.assign({min:10,max:300,method:'two',rmin:5,rmax:20},store.get('cc_rules',{}));
 function saveRules(){store.set('cc_rules',RULES)}
 function status(n){return n<RULES.min?'few':n>RULES.max?'many':'ok'}
 function statusTxt(st){return st==='ok'?'Countable ('+RULES.min+'–'+RULES.max+')':st==='few'?'Below '+RULES.min+' colonies':'Above '+RULES.max+': too many to count'}
 function sig2(x){return x?Number(x.toPrecision(2)):0}
 function supD(d){return d?'10'+supTxt('-'+d):'1'}
 function cfuOf(n,d,v){return n*10**d/v}
+function fmtPct(x){return(x<1?x.toFixed(1):Math.round(x))+'%'}
+/* one short, honest label for a result */
+function labelOf(r,firstOnly,saved){
+  if(r.kind==='gt')return{c:'many',t:'Too many (>'+RULES.max+')'};
+  if(r.kind==='est'||r.kind==='lt')return{c:'few',t:'Estimated (<'+RULES.min+')'};
+  if(r.reject)return{c:'bad',t:"Dilutions don't agree ("+fmtPct(r.ratio)+')'};
+  if(firstOnly)return{c:'few',t:saved?'One plate only':'First plate only'};
+  if(r.two)return{c:'ok',t:'ISO 7218 result'};
+  return{c:'ok',t:'One dilution'};
+}
 /* Two dilutions: the plate on screen fills the active slot by itself. "Count the next plate"
    keeps the first count, opens the camera, and the next photo fills the second slot. */
 const SLOT=[{count:null,thumb:null,typed:false},{count:null,thumb:null,typed:false}];
@@ -1651,15 +1663,17 @@ function calc(){
   followPhoto();syncSlots();
   if(RULES.method==='two'){
     const ps=slotPlates();const chip=$('#statusChip');
-    if(!ps.length){$('#cfuBig').innerHTML='— <small>CFU/mL</small>';$('#formula').textContent='';$('#cfuNote').textContent='Fill in the first plate to see the result.';chip.hidden=true;return}
+    $('#resultBox').classList.remove('rejected');
+    if(!ps.length){$('#cfuBig').innerHTML='— <small>CFU/mL</small>';$('#formula').textContent='';$('#cfuNote').textContent='';chip.hidden=true;$('#calcToggle').hidden=true;return}
     ps.forEach(p=>p.sample='x');const r=isoResult(ps,'two');
-    $('#cfuBig').innerHTML=resHTML(r)+' <small>CFU/mL</small>';$('#formula').textContent=r.formula;
-    $('#cfuNote').textContent=(SLOT[1].count==null&&r.kind==='ok')?'First plate only so far. Add the '+supD(+dilSel.value+1)+' plate for the ISO 7218 result.':r.note;
-    const k={ok:'ok',est:'few',lt:'few',gt:'many'}[r.kind];chip.hidden=false;chip.className='chip '+k;
-    chip.textContent=r.kind==='ok'?'ISO 7218 result':r.kind==='gt'?'Too many to count':'Estimated: low count';
+    $('#cfuBig').innerHTML=resHTML(r)+' <small>CFU/mL</small>';$('#formula').textContent=r.formula;$('#calcToggle').hidden=false;
+    const firstOnly=SLOT[1].count==null&&r.kind==='ok';
+    $('#cfuNote').textContent=firstOnly?'First plate only so far. Add the '+supD(+dilSel.value+1)+' plate for the ISO 7218 result.':r.note;
+    const L=labelOf(r,firstOnly);chip.hidden=false;chip.className='chip '+L.c;chip.textContent=L.t;
+    $('#resultBox').classList.toggle('rejected',!!r.reject);
     return;
   }
-  $('#statusChip').hidden=false;$('#cfuNote').textContent='';
+  $('#statusChip').hidden=false;$('#cfuNote').textContent='';$('#calcToggle').hidden=false;$('#resultBox').classList.remove('rejected');
   const n=count(),d=+dilSel.value,v=+$('#vol').value;
   const cfu=cfuOf(n,d,v);
   if(n===0){$('#cfuBig').innerHTML='&lt; '+sciHTML(cfuOf(1,d,v))+' <small>CFU/mL</small>'}
@@ -1668,18 +1682,12 @@ function calc(){
   const st=status(n);const chip=$('#statusChip');chip.className='chip '+st;chip.textContent=statusTxt(st);
 }
 dilSel.addEventListener('change',calc);$('#vol').addEventListener('change',calc);
+$('#calcToggle').addEventListener('click',e=>{const b=$('#calcBox'),open=b.hidden;b.hidden=!open;e.currentTarget.setAttribute('aria-expanded',open);e.currentTarget.textContent=open?'Hide calculation':'Show calculation'});
 
 /* ---------- session ---------- */
 const analystIn=$('#analyst');analystIn.value=store.get('cc_analyst','');
 analystIn.addEventListener('change',()=>store.set('cc_analyst',analystIn.value.trim()));
 function thumb(c,size){const t=document.createElement('canvas');t.width=t.height=size||112;const x=t.getContext('2d');const s=Math.min(c.width,c.height);x.drawImage(c,(c.width-s)/2,(c.height-s)/2,s,s,0,0,t.width,t.height);return t.toDataURL('image/jpeg',.7)}
-let session=[
-  {sample:'Milk-01',d:4,v:0.1,count:142,thumb:thumb(makePlate(11,142,240),112),time:Date.now()-36e5,example:true},
-  {sample:'Milk-01',d:5,v:0.1,count:17,thumb:thumb(makePlate(12,17,240),112),time:Date.now()-35e5,example:true},
-  {sample:'Water-03',d:1,v:1,count:64,thumb:thumb(makePlate(13,64,240),112),time:Date.now()-30e5,example:true}
-];
-session.forEach(p=>{p.cfu=cfuOf(p.count,p.d,p.v);p.status=status(p.count)});
-
 /* ISO 7218 colony-count calculation.
    Two dilutions: N = ΣC / (V × (n1 + 0.1·n2) × d1), using plates with at most MAX colonies
    from the first two successive dilutions, with at least one plate of MIN colonies or more.
@@ -1702,7 +1710,14 @@ function isoResult(ps,method){
     const formula='('+kept.map(p=>p.count).join(' + ')+') ÷ ('+(sameV?kept[0].v+' × '+(f!==1?f+' × ':'')+supD(d1):'Σ V×d')+')';
     let note=two?'ISO 7218 weighted mean of '+supD(d1)+' and '+supD(d1+1):'One dilution ('+supD(d1)+')';
     if(method==='two'&&!two)note='One dilution only: no plate at '+supD(d1+1)+' saved';
-    return{kind:'ok',cfu:sig2(N),note,formula};
+    // the second dilution should hold about a tenth of the first; outside the lab's limits the
+    // two plates disagree and the result is not accepted
+    let ratio=null,reject=false;
+    if(two){const m1=kept.filter(p=>p.d===d1),m2=kept.filter(p=>p.d===d1+1);
+      const a1=m1.reduce((a,p)=>a+p.count,0)/m1.length,a2=m2.reduce((a,p)=>a+p.count,0)/m2.length;
+      if(a1>0){ratio=a2/a1*100;if(a1>=min&&(ratio<RULES.rmin||ratio>RULES.rmax)){reject=true;
+        note='Not accepted: the '+supD(d1+1)+' plate has '+fmtPct(ratio)+' of the '+supD(d1)+' plate (allowed '+RULES.rmin+'–'+RULES.rmax+'%)'}}}
+    return{kind:'ok',cfu:sig2(N),note,formula,two,ratio,reject};
   }
   // low counts: use the least diluted plates
   const pl=byD[levels[0]],C=pl.reduce((a,p)=>a+p.count,0),D=den(pl),avg=C/pl.length,dl=levels[0];
@@ -1726,7 +1741,7 @@ function reportText(plates,date,analyst,method){
   plates.forEach(p=>{const st=status(p.count);t+=pad(p.sample,11)+pad(dilTxt(p.d),10)+pad(p.v,8)+pad(p.count,7)+pad(sciTxt(p.cfu),11)+(st==='ok'?'':st==='few'?'<'+RULES.min:'>'+RULES.max)+'\n'});
   const m=method||RULES.method;
   t+='\nRESULTS ('+(m==='two'?'two successive dilutions, ISO 7218 weighted mean':'one dilution')+'; plates '+RULES.min+'-'+RULES.max+' colonies)\n';
-  summarize(plates,m).forEach(r=>{t+=r.sample+': '+resTxt(r)+' CFU/mL\n   '+r.note+'\n   '+r.formula.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g,x=>'^'+x.split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹⁻'.indexOf(c)).map(k=>'0123456789-'[k]).join(''))+'\n'});
+  summarize(plates,m).forEach(r=>{t+=r.sample+': '+resTxt(r)+' CFU/mL'+(r.reject?'  [NOT ACCEPTED]':'')+'\n   '+r.note+'\n   '+r.formula.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g,x=>'^'+x.split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹⁻'.indexOf(c)).map(k=>'0123456789-'[k]).join(''))+'\n'});
   return t;
 }
 function excelText(plates,date,analyst,method){
@@ -1734,47 +1749,85 @@ function excelText(plates,date,analyst,method){
   plates.forEach(p=>{t+=[new Date(date).toLocaleDateString('en-GB'),analyst||'',p.sample,dilTxt(p.d),p.v,p.count,Math.round(p.cfu),statusTxt(status(p.count))].join('\t')+'\n'});
   const m=method||RULES.method;
   t+='\nSample\tResult (CFU/mL)\tQualifier\tMethod\n';
-  summarize(plates,m).forEach(r=>{t+=[r.sample,r.cfu,PREFIX[r.kind].trim(),r.note].join('\t')+'\n'});
+  summarize(plates,m).forEach(r=>{t+=[r.sample,r.cfu,r.reject?'not accepted':PREFIX[r.kind].trim(),r.note].join('\t')+'\n'});
   return t;
 }
-function renderSession(){
-  $('#sessBadge').textContent=session.length;
-  const sum=$('#summary');sum.innerHTML='';
-  if(!session.length){sum.innerHTML='<p class="empty">No plates yet. Count a plate, then tap “Save plate to session”.</p>'}
-  summarize(session).forEach(r=>{const d=document.createElement('div');d.className='sumrow';
-    d.innerHTML='<div><b></b><div class="s"></div></div><div class="v"></div>';
-    d.querySelector('b').textContent=r.sample;d.querySelector('.s').textContent=r.note+' · '+r.n+' plate'+(r.n>1?'s':'');
-    const f=document.createElement('div');f.className='formula';f.textContent=r.formula;d.firstChild.appendChild(f);
-    d.querySelector('.v').innerHTML=resHTML(r)+' <span class="s">CFU/mL</span>';sum.appendChild(d)});
-  const ul=$('#plateList');ul.innerHTML='';
-  if(!session.length)ul.innerHTML='<li class="empty">Saved plates appear here.</li>';
-  session.forEach((p,i)=>{const li=document.createElement('li');li.className='plate';
-    li.innerHTML='<img alt=""><div class="meta"><b></b><strong class="pc"></strong><span></span><span class="chip"></span></div><button type="button">Delete</button>';
-    if(p.thumb)li.querySelector('img').src=p.thumb;else li.querySelector('img').style.visibility='hidden';
-    li.querySelector('b').textContent=p.sample+(p.example?' ':'');
-    if(p.example){const ex=document.createElement('span');ex.className='chip ex';ex.textContent='Example';ex.style.marginLeft='6px';li.querySelector('b').appendChild(ex)}
-    li.querySelector('.pc').textContent=p.count+' colonies';
-    li.querySelectorAll('.meta span')[0].innerHTML=(p.d?'10<sup>−'+p.d+'</sup>':'Undiluted')+' · '+p.v+' mL · '+sciHTML(p.cfu)+' CFU/mL';
-    const st=status(p.count);const chip=li.querySelector('.meta .chip:not(.ex)');chip.className='chip '+st;chip.textContent=statusTxt(st);
-    li.querySelector('button').addEventListener('click',()=>{session.splice(i,1);renderSession();toast('Plate deleted')});
-    ul.appendChild(li)});
-  $('#reportPre').textContent=session.length?reportText(session,Date.now(),analystIn.value.trim()):'Save plates to build the report.';
-  ['#copyReport','#copyExcel','#finishBtn'].forEach(s=>$(s).disabled=!session.length);
+/* ---------- history: every saved sample, newest first, grouped by day ---------- */
+let memRecs=null;
+function loadRecs(){
+  if(memRecs)return memRecs;
+  let recs=store.get('cc_records',null);
+  if(!recs){recs=[];
+    // bring in finished sessions from the older Session + History version
+    store.get('cc_history',[]).forEach(h=>{const by={};(h.plates||[]).forEach(p=>{(by[p.sample]=by[p.sample]||[]).push(p)});
+      Object.keys(by).forEach(sm=>recs.push({id:h.date+'-'+sm,sample:sm,time:h.date,analyst:h.analyst||'',method:h.method||'two',plates:by[sm].map(p=>({d:p.d,v:p.v,count:p.count}))}))});
+    recs.sort((a,b)=>b.time-a.time);store.set('cc_records',recs)}
+  return recs}
+function saveRecs(recs){
+  for(let tries=0;tries<40;tries++){if(store.set('cc_records',recs)){memRecs=null;return}
+    // storage full: drop photos from the oldest samples first, then the oldest samples
+    const old=[...recs].reverse().find(r=>r.plates.some(p=>p.thumb));
+    if(old)old.plates.forEach(p=>delete p.thumb);else recs.pop()}
+  memRecs=recs}
+function recPlates(r){return r.plates.map(p=>({...p,sample:r.sample,cfu:cfuOf(p.count,p.d,p.v),status:status(p.count)}))}
+function dayKey(t){const d=new Date(t);return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()}
+function dayName(t){const k=dayKey(t),now=Date.now();if(k===dayKey(now))return'Today';if(k===dayKey(now-864e5))return'Yesterday';
+  return new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
+function addRecord(sample,plates){
+  const recs=loadRecs(),now=Date.now(),an=analystIn.value.trim();
+  // the same sample saved again on the same day joins its earlier plates
+  const same=recs.find(r=>r.sample===sample&&dayKey(r.time)===dayKey(now));
+  if(same){same.plates.push(...plates);same.time=now;same.method=RULES.method;if(an)same.analyst=an;recs.splice(recs.indexOf(same),1);recs.unshift(same)}
+  else recs.unshift({id:now+'-'+Math.random().toString(36).slice(2,6),sample,time:now,analyst:an,method:RULES.method,plates});
+  saveRecs(recs.slice(0,300));renderHistory();
+}
+function renderHistory(){
+  const recs=loadRecs(),list=$('#histList');list.innerHTML='';
+  const today=recs.filter(r=>dayKey(r.time)===dayKey(Date.now())).length,bd=$('#sessBadge');bd.hidden=!today;bd.textContent=today;
+  if(!recs.length){list.innerHTML='<div class="card"><p class="empty">No saved samples yet. Count a plate, then tap “Save to History”.</p></div>';return}
+  const days=[];recs.forEach(r=>{const k=dayKey(r.time);let g=days.find(x=>x.k===k);if(!g){g={k,t:r.time,recs:[]};days.push(g)}g.recs.push(r)});
+  days.forEach(g=>{
+    const box=document.createElement('div');box.className='card day';
+    box.innerHTML='<div class="dayhead"><h2></h2><div class="row"><button type="button" class="primary">Copy report</button><button type="button">Copy for Excel</button></div></div>';
+    box.querySelector('h2').textContent=dayName(g.t)+' · '+g.recs.length+' sample'+(g.recs.length>1?'s':'');
+    const allP=()=>g.recs.flatMap(recPlates),an=g.recs.find(r=>r.analyst)?.analyst||'';
+    const bs=box.querySelectorAll('.dayhead button');
+    bs[0].addEventListener('click',()=>copy(reportText(allP(),g.t,an,g.recs[0].method)));
+    bs[1].addEventListener('click',()=>copy(excelText(allP(),g.t,an,g.recs[0].method)));
+    g.recs.forEach(r=>{
+      const ps=recPlates(r),res=isoResult(ps,r.method||'two'),firstOnly=(r.method||'two')==='two'&&res.kind==='ok'&&!res.two&&ps.length===1,L=labelOf(res,firstOnly,true);
+      const d=document.createElement('details');d.className='rec'+(res.reject?' rejected':'');
+      d.innerHTML='<summary><span class="rn"></span><span class="rv"></span><span class="rt"></span><span class="rc"><span class="chip"></span><span class="chev"></span></span></summary><div class="body"><ul class="plates"></ul><div class="formula"></div><div class="formula"></div><button type="button" class="del">Delete sample</button></div>';
+      d.querySelector('.rn').textContent=r.sample;
+      d.querySelector('.rv').innerHTML=resHTML(res)+' <small>CFU/mL</small>';
+      d.querySelector('.rt').textContent=new Date(r.time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+' · '+ps.length+' plate'+(ps.length>1?'s':'')+(r.analyst?' · '+r.analyst:'');
+      const ch=d.querySelector('.rc .chip');ch.className='chip '+L.c;ch.textContent=L.t;
+      const fs=d.querySelectorAll('.body>.formula');fs[0].textContent=res.formula;fs[1].textContent=res.note;
+      const ul=d.querySelector('.plates');
+      ps.forEach(p=>{const li=document.createElement('li');li.className='plate';li.style.gridTemplateColumns='56px 1fr';
+        li.innerHTML='<img alt=""><div class="meta"><strong class="pc"></strong><span></span></div>';
+        if(p.thumb)li.querySelector('img').src=p.thumb;else li.querySelector('img').style.visibility='hidden';
+        li.querySelector('.pc').textContent=p.count+' colonies';
+        li.querySelector('.meta span').innerHTML=(p.d?'10<sup>−'+p.d+'</sup>':'Undiluted')+' · '+p.v+' mL · '+sciHTML(p.cfu)+' CFU/mL';ul.appendChild(li)});
+      let armed=0;const del=d.querySelector('.del');
+      del.addEventListener('click',()=>{if(Date.now()-armed>4000){armed=Date.now();del.textContent='Tap again to delete';del.classList.add('primary');
+          setTimeout(()=>{del.textContent='Delete sample';del.classList.remove('primary')},4000);return}
+        const all=loadRecs();const i=all.findIndex(x=>x.id===r.id);if(i>=0){all.splice(i,1);saveRecs(all)}renderHistory();toast('Sample deleted')});
+      box.appendChild(d)});
+    list.appendChild(box)});
 }
 $('#saveBtn').addEventListener('click',()=>{
   if(!S.w){toast('Add a plate photo first.');return}
-  const sample=$('#sampleId').value.trim();if(!sample){toast('Type a sample ID so the plate can be grouped.');$('#sampleId').focus();return}
-  let cleared=false;if(session.some(p=>p.example)){session=session.filter(p=>!p.example);cleared=true}
+  const sample=$('#sampleId').value.trim();if(!sample){toast('Type a sample ID so the plates can be grouped.');$('#sampleId').focus();return}
   if(RULES.method==='two'){
     followPhoto();if(SLOT[ACTIVE].count!=null&&!SLOT[ACTIVE].thumb&&!waitNew)SLOT[ACTIVE].thumb=thumb(view,112);
     const ps=slotPlates();if(!ps.length){toast('Add a plate photo first.');return}
-    ps.forEach(p=>session.push({sample,d:p.d,v:p.v,count:p.count,cfu:cfuOf(p.count,p.d,p.v),status:status(p.count),thumb:p.thumb,time:Date.now()}));
-    SLOT.forEach(sl=>{sl.count=null;sl.thumb=null;sl.typed=false});ACTIVE=0;waitNew=true;calc();renderSession();nextSample();
-    toast((ps.length===2?'Both plates':'1 plate')+' saved to session'+(cleared?'. Example plates removed.':''));return;
+    addRecord(sample,ps.map(p=>({d:p.d,v:p.v,count:p.count,thumb:p.thumb||undefined})));
+    SLOT.forEach(sl=>{sl.count=null;sl.thumb=null;sl.typed=false});ACTIVE=0;waitNew=true;calc();nextSample();
+    toast((ps.length===2?'Both plates':'1 plate')+' saved to History');return;
   }
   const n=count(),d=+dilSel.value,v=+$('#vol').value;
-  session.push({sample,d,v,count:n,cfu:cfuOf(n,d,v),status:status(n),thumb:thumb(view,112),time:Date.now()});
-  renderSession();nextSample();toast(cleared?'Plate saved. Example plates removed.':'Plate saved to session ('+session.length+')');
+  addRecord(sample,[{d,v,count:n,thumb:thumb(view,112)}]);nextSample();toast('Saved to History');
 });
 /* After saving, move the sample ID on: Sample A → Sample B, Milk-01 → Milk-02 */
 function nextSample(){const el=$('#sampleId'),v=el.value.trim();let n=v;
@@ -1786,60 +1839,26 @@ function copy(text){
   const fb=()=>{box.hidden=false;const ta=$('#fallbackText');ta.value=text;ta.focus();ta.select()};
   try{navigator.clipboard.writeText(text).then(()=>toast('Copied. Paste it anywhere.'),fb)}catch(e){fb()}
 }
-$('#copyReport').addEventListener('click',()=>copy(reportText(session,Date.now(),analystIn.value.trim())));
-$('#copyExcel').addEventListener('click',()=>copy(excelText(session,Date.now(),analystIn.value.trim())));
 const METHOD_HINT={two:'Save plates from two successive dilutions of the same sample (for example 10⁻³ and 10⁻⁴). The result is the weighted mean: all colonies ÷ (volume × (plates at first dilution + 0.1 × plates at second) × first dilution).',
   one:'Uses only the first dilution with countable plates. If it has two plates, they are averaged.'};
 function syncRulesUI(){
   document.querySelectorAll('[data-method]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.method===RULES.method));
-  $('#methodHint').textContent=METHOD_HINT[RULES.method];$('#limMin').value=RULES.min;$('#limMax').value=RULES.max;
+  $('#methodHint').textContent=METHOD_HINT[RULES.method];$('#limMin').value=RULES.min;$('#limMax').value=RULES.max;$('#ratMin').value=RULES.rmin;$('#ratMax').value=RULES.rmax;
 }
-document.querySelectorAll('[data-method]').forEach(b=>b.addEventListener('click',()=>{RULES.method=b.dataset.method;saveRules();syncRulesUI();renderSession();calc()}));
+document.querySelectorAll('[data-method]').forEach(b=>b.addEventListener('click',()=>{RULES.method=b.dataset.method;saveRules();syncRulesUI();renderHistory();calc()}));
 ['#limMin','#limMax'].forEach(id=>$(id).addEventListener('change',()=>{
   const mn=Math.round(+$('#limMin').value),mx=Math.round(+$('#limMax').value);
   if(!(mn>=1&&mx>mn)){toast('Fewest must be at least 1 and below Most.');syncRulesUI();return}
-  RULES.min=mn;RULES.max=mx;saveRules();renderSession();calc();renderHistory();toast('Limits set to '+mn+'–'+mx)}));
+  RULES.min=mn;RULES.max=mx;saveRules();calc();renderHistory();toast('Limits set to '+mn+'–'+mx)}));
+['#ratMin','#ratMax'].forEach(id=>$(id).addEventListener('change',()=>{
+  const a=+$('#ratMin').value,b=+$('#ratMax').value;
+  if(!(a>=0&&b>a&&b<=100)){toast('Lowest % must be below highest %.');syncRulesUI();return}
+  RULES.rmin=a;RULES.rmax=b;saveRules();calc();renderHistory();toast('Second plate must be '+a+'–'+b+'% of the first')}));
 syncRulesUI();
-let finishArmed=0;
-$('#finishBtn').addEventListener('click',e=>{
-  const b=e.currentTarget;
-  if(Date.now()-finishArmed>4000){finishArmed=Date.now();b.textContent='Tap again to confirm';b.classList.add('primary');
-    setTimeout(()=>{b.textContent='Finish session and move to History';b.classList.remove('primary')},4000);return}
-  finishArmed=0;b.textContent='Finish session and move to History';b.classList.remove('primary');
-  const real=session.filter(p=>!p.example);
-  if(real.length){const h=store.get('cc_history',[]);h.unshift({date:Date.now(),analyst:analystIn.value.trim(),plates:real.map(({thumb,...r})=>r),method:RULES.method});
-    if(!store.set('cc_history',h.slice(0,50)))memHistory=h.slice(0,50)}
-  session=[];renderSession();renderHistory();toast(real.length?'Session moved to History':'Example session cleared');
-});
-
-/* ---------- history ---------- */
-let memHistory=null;
-const exampleHist=[{date:Date.parse('2026-10-02T10:20:00'),analyst:'Example',example:true,plates:[
-  {sample:'Juice-07',d:2,v:0.1,count:88},{sample:'Juice-07',d:3,v:0.1,count:9},{sample:'Swab-12',d:0,v:1,count:212}].map(p=>({...p,cfu:cfuOf(p.count,p.d,p.v),status:status(p.count)}))}];
-function renderHistory(){
-  let h=memHistory||store.get('cc_history',[]);const isEx=!h.length;if(isEx)h=exampleHist;
-  const list=$('#histList');list.innerHTML='';
-  h.forEach(s=>{const d=document.createElement('details');d.className='hist';
-    const res=summarize(s.plates,s.method||'two');
-    d.innerHTML='<summary><span><b></b></span><span class="when"></span></summary><div class="body"><div class="sum"></div><div class="row"><button type="button" class="primary">Copy report</button><button type="button">Copy for Excel</button></div></div>';
-    d.querySelector('summary b').textContent=res.map(r=>r.sample).join(', ');
-    if(s.example){const ex=document.createElement('span');ex.className='chip ex';ex.textContent='Example';ex.style.marginLeft='8px';d.querySelector('summary span').appendChild(ex)}
-    d.querySelector('.when').textContent=new Date(s.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' · '+s.plates.length+' plates';
-    const sum=d.querySelector('.sum');
-    res.forEach(r=>{const row=document.createElement('div');row.className='sumrow';row.innerHTML='<div><b></b><div class="s"></div></div><div class="v"></div>';
-      row.querySelector('b').textContent=r.sample;row.querySelector('.s').textContent=r.note;row.querySelector('.v').innerHTML=resHTML(r)+' <span class="s">CFU/mL</span>';sum.appendChild(row)});
-    const bs=d.querySelectorAll('.row button');
-    bs[0].addEventListener('click',()=>copyH(reportText(s.plates,s.date,s.analyst,s.method||'two')));
-    bs[1].addEventListener('click',()=>copyH(excelText(s.plates,s.date,s.analyst,s.method||'two')));
-    list.appendChild(d)});
-  if(isEx){const p=document.createElement('p');p.className='hint';p.textContent='Your finished sessions will be listed here, newest first.';list.appendChild(p)}
-}
-function copyH(t){try{navigator.clipboard.writeText(t).then(()=>toast('Copied. Paste it anywhere.'),()=>toast("Copy isn't allowed here. Open the session in the app to export."))}catch(e){toast("Copy isn't allowed here.")}}
-
 /* ---------- tabs & toast ---------- */
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
   document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
-  ['count','session','history'].forEach(n=>$('#panel-'+n).hidden=n!==t.dataset.tab);
+  ['count','history'].forEach(n=>$('#panel-'+n).hidden=n!==t.dataset.tab);if(t.dataset.tab==='history')renderHistory();
   window.scrollTo({top:0});
 }));
 let tt=0;function toast(m){const el=$('#toast');el.textContent=m;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,2600)}
@@ -1858,7 +1877,7 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{if(
 /* ---------- start ---------- */
 const first=makePlate(4242,118);
 setImage(first,first.width,first.height);
-renderSession();renderHistory();
+renderHistory();
 })();
 </script>
 
